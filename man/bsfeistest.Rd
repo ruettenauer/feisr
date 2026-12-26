@@ -11,6 +11,7 @@ bsfeistest(
   rep = 500,
   seed = NULL,
   prog = TRUE,
+  tol = NULL,
   ...
 )
 }
@@ -31,6 +32,10 @@ slope variable is always included in "\code{terms}".}
 If not specified, the current seed is used.}
 
 \item{prog}{...    logical. If \code{TRUE} (the Default) shows the progress in the output window.}
+
+\item{tol}{the tolerance for detecting linear dependencies in the residual maker transformation
+forwarded to \code{\link[feisr]{feis}} (see \code{\link[base]{solve}}). Defaults to
+\code{model$tol} (or \code{.Machine$double.eps} if \code{NULL}).}
 
 \item{...}{further arguments.}
 }

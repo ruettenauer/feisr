@@ -32,8 +32,8 @@
 #' the slopes and reduce the model to a conventional RE model.
 #' \insertCite{@for a formal description please see @Ruttenauer.2020}{feisr}.
 #'
-#' Currently, the \code{tol} option in \code{feis()} is only forwarded in bsfeistest,
-#' but not in feistest.
+#' The \code{tol} option in \code{feis()} is forwarded to both \code{feistest} and \code{bsfeistest},
+#' or can be overridden via the \code{tol} argument.
 #'
 #'
 #'
@@ -52,6 +52,9 @@
 #' @param terms An optional character vector specifying which coefficients should be jointly tested.
 #' By default, all covariates are included in the Wchi-squared test. For "\code{type=art2}", the
 #' slope variable is always included in "\code{terms}".
+#' @param tol the tolerance for detecting linear dependencies in the robust variance-covariance
+#' matrix inversion (see \code{\link[base]{solve}}). Defaults to \code{model$tol} (or
+#' \code{.Machine$double.eps} if \code{NULL}).
 #' @param ...	further arguments.
 #'
 #' @return An object of class "\code{feistest}", containing the following elements:
@@ -94,13 +97,14 @@
 #' @export
 #'
 feistest <- function(model = NA, robust = FALSE, type = c("all", "art1", "art2", "art3"),
-                     terms = NULL, ...){
+                     terms = NULL, tol = NULL, ...){
 
 
   formula  <- model$formula
   data <- model$model
   i <- model$id
   cl <- model$call
+  tol <- resolve_tol(tol, model)
   type <- match.arg(type)
 
   if (!type %in% c("all", "art1", "art2", "art3")){
@@ -226,7 +230,7 @@ feistest <- function(model = NA, robust = FALSE, type = c("all", "art1", "art2",
 
     # Robust vcov if specified
     if(robust == TRUE){
-      vcov1 <- plm::vcovHC(creis.mod, type = "sss")
+      vcov1 <- vcovHC_tol(creis.mod, tol = tol)
       creis.mod$vcov <- vcov1
     } else{vcov1 <- creis.mod$vcov}
 
@@ -262,7 +266,7 @@ feistest <- function(model = NA, robust = FALSE, type = c("all", "art1", "art2",
 
     # Robust vcov if specified
     if(robust == TRUE){
-      vcov2 <- plm::vcovHC(cre.mod, type = "sss")
+      vcov2 <- vcovHC_tol(cre.mod, tol = tol)
       cre.mod$vcov <- vcov2
     } else{vcov2 <- cre.mod$vcov}
 
@@ -300,7 +304,7 @@ feistest <- function(model = NA, robust = FALSE, type = c("all", "art1", "art2",
 
     # Robust vcov if specified
     if(robust == TRUE){
-      vcov3 <- plm::vcovHC(creis2.mod, type = "sss")
+      vcov3 <- vcovHC_tol(creis2.mod, tol = tol)
       creis2.mod$vcov <- vcov3
     } else{vcov3 <- creis2.mod$vcov}
 
@@ -387,6 +391,9 @@ feistest <- function(model = NA, robust = FALSE, type = c("all", "art1", "art2",
 #' @param seed the seed used for random sampling in bootstrapping. Needs to be a valid integer.
 #' If not specified, the current seed is used.
 #' @param prog ...	logical. If \code{TRUE} (the Default) shows the progress in the output window.
+#' @param tol the tolerance for detecting linear dependencies in the residual maker transformation
+#' forwarded to \code{\link[feisr]{feis}} (see \code{\link[base]{solve}}). Defaults to
+#' \code{model$tol} (or \code{.Machine$double.eps} if \code{NULL}).
 #' @param ...	further arguments.
 #'
 #' @return An object of class "\code{feistest}", containing the following elements:
@@ -428,7 +435,7 @@ feistest <- function(model = NA, robust = FALSE, type = c("all", "art1", "art2",
 #' @export
 #'
 bsfeistest <- function(model = NA, type = c("all", "bs1", "bs2", "bs3"),
-                       terms = NULL, rep = 500, seed = NULL, prog = TRUE, ...){
+                       terms = NULL, rep = 500, seed = NULL, prog = TRUE, tol = NULL, ...){
 
 
 
@@ -438,7 +445,7 @@ bsfeistest <- function(model = NA, type = c("all", "bs1", "bs2", "bs3"),
   nc <- length(model$coefficients)
   ns <- length(model$slopevars)
   cl <- model$call
-  tol <- model$tol
+  tol <- resolve_tol(tol, model)
   type <- match.arg(type)
 
   if (!type %in% c("all", "bs1", "bs2", "bs3")){
@@ -742,6 +749,41 @@ bsfeistest <- function(model = NA, type = c("all", "bs1", "bs2", "bs3"),
 
 
   return(result)
+}
+
+
+# Resolve tolerance from explicit argument or fitted feis model.
+resolve_tol <- function(tol, model){
+  if(is.null(tol)){
+    tol <- model$tol
+  }
+  if(is.null(tol)){
+    tol <- .Machine$double.eps
+  }
+  return(tol)
+}
+
+
+# Compute cluster-robust vcov matching plm::vcovHC(..., type = "sss") while
+# forwarding tol to solve(), which plm::vcovG does not expose.
+vcovHC_tol <- function(x, tol = .Machine$double.eps){
+  demX <- stats::model.matrix(x, model = "random", rhs = 1, cstcovar.rm = "all")
+  if(!is.null(x$aliased) && any(x$aliased, na.rm = TRUE)){
+    demX <- demX[, !x$aliased, drop = FALSE]
+  }
+  pd <- plm::pdim(x)
+  nT <- pd$nT$N
+  k <- ncol(demX)
+  g <- pd$nT$n
+  uhat <- x$residuals * sqrt(g / (g - 1) * ((nT - 1) / (nT - k)))
+  xindex <- unclass(attr(x$model, "index"))
+  groupind <- as.numeric(xindex[[1L]])
+  e <- rowsum(demX * as.vector(uhat), groupind, reorder = FALSE)
+  salame <- crossprod(e)
+  pane <- solve(crossprod(demX), tol = tol)
+  mycov <- tcrossprod(tcrossprod(pane, salame), t(pane))
+  attr(mycov, which = "cluster") <- "group"
+  return(mycov)
 }
 
 

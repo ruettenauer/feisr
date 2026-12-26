@@ -51,7 +51,8 @@
 #' @param dropgroups logical. If \code{TRUE} groups without any within variance on a slope variable are dropped
 #'  , if \code{FALSE} those variables are omitted for the respective groups only (default is \code{FALSE}).
 #' @param tol	the tolerance for detecting linear dependencies in the residual maker transformation
-#' (see \code{\link[base]{solve}}). The argument is forwarded to \code{\link[feisr]{bsfeistest}}.
+#' (see \code{\link[base]{solve}}). The argument is forwarded to \code{\link[feisr]{feistest}} and
+#' \code{\link[feisr]{bsfeistest}}.
 #' @param lhs,rhs indexes of the left- and right-hand side for the methods formula and terms.
 #' @param ...	further arguments.
 #'
@@ -83,7 +84,7 @@
 #' \item{r2}{R squared of the "detrended" model.}
 #' \item{adj.r2}{adjusted R squared of the "detrended" model.}
 #' \item{vcov_arg}{a character containing the method used to compute the variance-covariance matrix.}
-#' \item{tol}{the tolerance parameter (for use in bsfeistest).}
+#' \item{tol}{the tolerance parameter (for use in feistest and bsfeistest).}
 #'
 #' @references
 #' \insertAllCited{}
