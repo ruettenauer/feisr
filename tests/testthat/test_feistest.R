@@ -90,3 +90,43 @@ test_that("P value for feistest and bsfeistest", {
   expect_equal(bsht0$wald_re$result$chi2[3], 0.64, tolerance = 1e-1, check.attributes = FALSE)
 })
 
+### tol forwarding in feistest and bsfeistest
+test_that("feistest forwards tol to cluster-robust vcov solve", {
+  mwp_sub <- mwp[mwp$id <= 50, ]
+  set.seed(1)
+  mwp_sub$exp_big <- mwp_sub$exp * 1e4
+  mwp_sub$lnw_u <- mwp_sub$lnw + ave(mwp_sub$id, mwp_sub$id,
+                                     FUN = function(x) rnorm(1, 0, 100))
+
+  mod_default <- feis(lnw_u ~ marry + enrol + yeduc | exp_big,
+                      data = mwp_sub, id = "id")
+  expect_error(feistest(mod_default, robust = TRUE),
+               "system is computationally singular")
+
+  mod_tol <- feis(lnw_u ~ marry + enrol + yeduc | exp_big,
+                  data = mwp_sub, id = "id", tol = 1e-30)
+  ht_model_tol <- feistest(mod_tol, robust = TRUE)
+  ht_arg_tol <- feistest(mod_default, robust = TRUE, tol = 1e-30)
+
+  expect_s3_class(ht_model_tol, "feistest")
+  expect_s3_class(ht_arg_tol, "feistest")
+  expect_equal(ht_model_tol$vcov1, ht_arg_tol$vcov1, tolerance = 1e-12)
+  expect_equal(art0$vcov1, plm::vcovHC(art0$CREIS, type = "sss"), tolerance = 1e-12)
+})
+
+test_that("bsfeistest forwards tol to feis estimation", {
+  mwp_sub <- mwp[mwp$id <= 50, ]
+  set.seed(1)
+  mwp_sub$exp2 <- mwp_sub$exp + rnorm(nrow(mwp_sub), 0, 1e-6)
+
+  mod_tol <- feis(lnw ~ marry + enrol + yeduc | exp + exp2,
+                  data = mwp_sub, id = "id", tol = 1e-30)
+  bs_model_tol <- bsfeistest(mod_tol, type = "bs1", rep = 5, seed = 1, prog = FALSE)
+  expect_s3_class(bs_model_tol, "bsfeistest")
+
+  expect_error(
+    bsfeistest(mod_tol, type = "bs1", rep = 5, seed = 1, prog = FALSE, tol = 1e-4),
+    "Perfect collinearity in slope variables"
+  )
+})
+

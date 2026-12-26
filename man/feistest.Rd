@@ -9,6 +9,7 @@ feistest(
   robust = FALSE,
   type = c("all", "art1", "art2", "art3"),
   terms = NULL,
+  tol = NULL,
   ...
 )
 }
@@ -24,6 +25,10 @@ feistest(
 \item{terms}{An optional character vector specifying which coefficients should be jointly tested.
 By default, all covariates are included in the Wchi-squared test. For "\code{type=art2}", the
 slope variable is always included in "\code{terms}".}
+
+\item{tol}{the tolerance for detecting linear dependencies in the robust variance-covariance
+matrix inversion (see \code{\link[base]{solve}}). Defaults to \code{model$tol} (or
+\code{.Machine$double.eps} if \code{NULL}).}
 
 \item{...}{further arguments.}
 }
@@ -80,8 +85,8 @@ slopes, and no averages. This allows to test whether we can omit the estimated v
 the slopes and reduce the model to a conventional RE model.
 \insertCite{@for a formal description please see @Ruttenauer.2020}{feisr}.
 
-Currently, the \code{tol} option in \code{feis()} is only forwarded in bsfeistest,
-but not in feistest.
+The \code{tol} option in \code{feis()} is forwarded to both \code{feistest} and \code{bsfeistest},
+or can be overridden via the \code{tol} argument.
 
 
 
